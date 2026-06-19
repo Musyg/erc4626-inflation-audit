@@ -1,5 +1,7 @@
 # ERC-4626 Inflation, Demonstration Security Review
 
+![tests](https://github.com/Musyg/erc4626-inflation-audit/actions/workflows/ci.yml/badge.svg)
+
 A self-contained demonstration of a smart-contract security review: a deliberately
 vulnerable ERC-4626-style vault, the first-deposit share-inflation attack it allows
 (proven with a passing [Foundry](https://book.getfoundry.sh) proof-of-concept), and a

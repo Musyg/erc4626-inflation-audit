@@ -9,17 +9,24 @@ interface IERC20 {
     function approve(address spender, uint256 amount) external returns (bool);
 }
 
-/// @title  MiniVault
+/// @title  MiniVault (remediated)
 /// @notice A minimal ERC-4626-style yield vault. Users deposit the underlying
 ///         `asset` and receive shares proportional to their contribution.
 ///         Shares are redeemable for the underlying at the current exchange rate.
-/// @dev    The exchange rate is derived from the live asset balance held by the
-///         vault (`totalAssets`). Shares track each depositor's claim on that pool.
+/// @dev    Conversions add virtual shares (`OFFSET`) and one virtual asset to
+///         every computation. The virtual amounts absorb any direct token
+///         donation, so the first depositor can no longer move the exchange
+///         rate to round a later depositor down to dust. This is the standard
+///         mitigation for the ERC-4626 first-deposit inflation attack.
 contract MiniVault {
     IERC20 public immutable asset;
 
     uint256 public totalShares;
     mapping(address => uint256) public balanceOf;
+
+    /// @dev Virtual share count added to every conversion. Pairs with the
+    ///      single virtual asset (the `+ 1` below) to bound the share price.
+    uint256 private constant OFFSET = 1e6;
 
     event Deposit(address indexed caller, uint256 assets, uint256 shares);
     event Withdraw(address indexed caller, uint256 assets, uint256 shares);
@@ -35,20 +42,12 @@ contract MiniVault {
 
     /// @notice Convert an amount of assets into the equivalent number of shares.
     function convertToShares(uint256 assets) public view returns (uint256) {
-        uint256 supply = totalShares;
-        if (supply == 0) {
-            return assets;
-        }
-        return (assets * supply) / totalAssets();
+        return (assets * (totalShares + OFFSET)) / (totalAssets() + 1);
     }
 
     /// @notice Convert an amount of shares into the equivalent assets.
     function convertToAssets(uint256 shares) public view returns (uint256) {
-        uint256 supply = totalShares;
-        if (supply == 0) {
-            return shares;
-        }
-        return (shares * totalAssets()) / supply;
+        return (shares * (totalAssets() + 1)) / (totalShares + OFFSET);
     }
 
     /// @notice Deposit `assets` of the underlying and mint shares to the caller.

@@ -40,9 +40,9 @@ contract MockERC20 {
     }
 }
 
-/// @notice Proof of concept for the first-depositor share-inflation attack on MiniVault.
-/// @dev    Run on the `master` branch: the exploit SUCCEEDS, reproducing the vulnerability.
-///         On the `fixed` branch the same scenario is bounded and the attacker no longer profits.
+/// @notice Same inflation scenario as the `master` branch, run against the
+///         remediated vault. The attack is now neutralised: the attacker loses
+///         money attempting it and the victim recovers their full deposit.
 contract MiniVaultInflationPoC is Test {
     MockERC20 internal token;
     MiniVault internal vault;
@@ -61,42 +61,38 @@ contract MiniVaultInflationPoC is Test {
         token.mint(victim, VICTIM_DEPOSIT);
     }
 
-    function test_inflationAttack_stealsVictimDeposit() public {
-        // 1. Attacker seeds the empty vault with 1 wei and mints exactly 1 share.
+    function test_inflationAttack_isNeutralized() public {
+        // 1. Attacker seeds the empty vault with 1 wei.
         vm.startPrank(attacker);
         token.approve(address(vault), type(uint256).max);
-        uint256 attackerShares = vault.deposit(1);
-        assertEq(attackerShares, 1, "attacker holds the only share");
+        vault.deposit(1);
 
-        // 2. Attacker donates assets directly, inflating the price of that one share.
+        // 2. Attacker donates assets directly, attempting to inflate the rate.
         token.transfer(address(vault), DONATION);
         vm.stopPrank();
 
-        // 3. Victim deposits a large amount at the now-inflated exchange rate.
+        // 3. Victim deposits at the (now bounded) exchange rate.
         vm.startPrank(victim);
         token.approve(address(vault), type(uint256).max);
         uint256 victimShares = vault.deposit(VICTIM_DEPOSIT);
         vm.stopPrank();
 
-        // The victim's 20,000-ether deposit rounds down to a single share.
-        assertEq(victimShares, 1, "victim's large deposit yields only 1 share");
+        // The victim receives a meaningful, proportional share balance, not dust.
+        assertGt(victimShares, 1, "victim is no longer rounded down to a single share");
 
-        // 4. Attacker redeems their single share and captures half the pooled assets.
+        // 4. Attacker redeems and finds the attack unprofitable.
+        uint256 attackerShares = vault.balanceOf(attacker);
         vm.prank(attacker);
-        uint256 attackerOut = vault.redeem(1);
+        uint256 attackerOut = vault.redeem(attackerShares);
 
         uint256 attackerInvested = DONATION + 1;
-        assertGt(attackerOut, attackerInvested, "attacker walks away with a profit");
+        assertLt(attackerOut, attackerInvested, "attacker loses money attempting the attack");
+        console2.log("attacker net (wei):", attackerInvested - attackerOut, "lost");
 
-        uint256 profit = attackerOut - attackerInvested;
-        console2.log("attacker profit (wei):", profit);
-        // Attacker captured ~5,000 ether straight out of the victim's deposit.
-        assertApproxEqAbs(profit, 5_000 ether, 1e6, "attacker stole ~5000 ether");
-
-        // 5. The victim is left underwater: their share redeems for far less than deposited.
+        // 5. Victim redeems and recovers essentially their full deposit.
         vm.prank(victim);
         uint256 victimOut = vault.redeem(victimShares);
-        assertLt(victimOut, VICTIM_DEPOSIT, "victim redeems less than they deposited");
-        console2.log("victim loss (wei): ", VICTIM_DEPOSIT - victimOut);
+        assertApproxEqRel(victimOut, VICTIM_DEPOSIT, 0.01e18, "victim recovers ~100% of deposit");
+        console2.log("victim recovered (wei):", victimOut);
     }
 }

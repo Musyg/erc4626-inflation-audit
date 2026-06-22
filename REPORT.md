@@ -93,13 +93,13 @@ ordering, which an attacker controls by front-running the first genuine deposit.
 
 ---
 
-## Informational, Gas & Non-Critical
+## Informational & Gas
 
 ## I-01, Floating pragma (Informational)
 
 `pragma solidity ^0.8.20;` (L2) leaves the compiler version unpinned. Pin an exact version for production so the deployed bytecode is reproducible.
 
-## N-01, redeem lacks the zero-shares guard that deposit has (Non-Critical)
+## I-02, redeem lacks the zero-shares guard that deposit has (Informational)
 
 `deposit` rejects zero-share calls with `require(shares > 0)` (L57) but `redeem` (L71) has no symmetric check: `redeem(0)` proceeds, writes storage and emits an event for a no-op. Add `require(shares > 0)` to `redeem`.
 

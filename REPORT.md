@@ -93,6 +93,20 @@ ordering, which an attacker controls by front-running the first genuine deposit.
 
 ---
 
+## Informational, Gas & Non-Critical
+
+## I-01, Floating pragma (Informational)
+
+`pragma solidity ^0.8.20;` (L2) leaves the compiler version unpinned. Pin an exact version for production so the deployed bytecode is reproducible.
+
+## N-01, redeem lacks the zero-shares guard that deposit has (Non-Critical)
+
+`deposit` rejects zero-share calls with `require(shares > 0)` (L57) but `redeem` (L71) has no symmetric check: `redeem(0)` proceeds, writes storage and emits an event for a no-op. Add `require(shares > 0)` to `redeem`.
+
+## G-01, require strings cost more than custom errors (Gas)
+
+The `ZERO_SHARES` / `TRANSFER_FROM_FAILED` / `TRANSFER_FAILED` reason strings (L57, L61, L77) cost more to deploy and revert with than custom errors. Replace them with `error` declarations and `revert`.
+
 ## Scope and disclaimer
 
 `MiniVault` is intentionally vulnerable code written to demonstrate audit methodology end
